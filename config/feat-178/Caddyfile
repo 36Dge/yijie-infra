@@ -4,6 +4,15 @@
 }
 :8443 {
     tls /run/personal-edge/server.pem /run/personal-edge/server.key
+    # Every native max_age=0 request starts a new SMS login. Keycloak can
+    # otherwise select the previous account's root session before showing
+    # the form. Subsequent form submissions retain their own session cookies.
+    @freshPersonalLogin {
+        method GET
+        path /realms/yijie-178/protocol/openid-connect/auth
+        query client_id=yijie-personal-desktop max_age=0
+    }
+    request_header @freshPersonalLogin -Cookie
     @realm path /realms/yijie-178/* /resources/*
     handle @realm {
         reverse_proxy identity:8080 {
