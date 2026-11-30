@@ -23,8 +23,12 @@ public final class SmsAuthenticator implements Authenticator {
     private static void page(AuthenticationFlowContext c,String phone,String notice) {
         var session=c.getAuthenticationSession();
         String next=session.getAuthNote(RESEND);
-        long remaining=next==null?0:Math.max(0,Long.parseLong(next)-Instant.now().getEpochSecond());
-        c.challenge(c.form().setAttribute("phone",phone).setAttribute("notice",notice)
+        long now=Instant.now().getEpochSecond();
+        long remaining=next==null?0:Math.max(0,Long.parseLong(next)-now);
+        String limit=session.getAuthNote(LIMIT);
+        long lifetime=limit==null?0:Math.max(0,Long.parseLong(limit)-now);
+        c.challenge(c.form().setAttribute("phone",phone.startsWith("+86")?phone.substring(3):phone).setAttribute("notice",notice)
+                .setAttribute("lifetimeSeconds",lifetime)
                 .setAttribute("waitSeconds",remaining).setAttribute("issued",session.getAuthNote(CHALLENGE)!=null)
                 .createForm("personal-sms.ftl"));
     }
@@ -66,7 +70,17 @@ public final class SmsAuthenticator implements Authenticator {
                 a.setAuthNote(RESEND,Long.toString(now+60));
                 var reply=SmsBridge.post("",Map.of("attempt_id",a.getAuthNote(ATTEMPT),"send_intent_id",intent,"phone",phone,
                     "attempt_expires_at",Instant.ofEpochSecond(Long.parseLong(a.getAuthNote(LIMIT))).toString()));
-                if(reply.status()!=200){a.removeAuthNote(INTENT);page(c,phone,"本次发送未确认，请在倒计时结束后再获取。");return;}
+                if(reply.status()!=200){
+                    a.removeAuthNote(INTENT);
+                    String error=reply.json().path("code").asText();
+                    String message=switch(error){
+                        case "rate_limited" -> "已达到短信发送限制，请稍后再试。";
+                        case "unavailable" -> "短信服务暂不可用，请联系本机管理员检查短信服务。";
+                        case "expired", "invalid_request" -> "当前登录无法发码，请检查手机号并回到易界重新打开登录页。";
+                        default -> "短信发送结果尚未确认。请先等候，若仍未收到，可在倒计时结束后再试。";
+                    };
+                    page(c,phone,message);return;
+                }
                 a.setAuthNote(CHALLENGE,UUID.fromString(reply.json().required("challenge_id").asText()).toString());
                 a.setAuthNote(RESEND,Long.toString(Instant.parse(reply.json().required("resend_at").asText()).getEpochSecond()));
                 a.setAuthNote(DIGEST,binding);a.removeAuthNote(INTENT);
@@ -77,7 +91,15 @@ public final class SmsAuthenticator implements Authenticator {
                 page(c,phone,"请先为当前号码获取验证码，再输入六位数字。");return;
             }
             var reply=SmsBridge.post("/"+UUID.fromString(id)+"/verify",Map.of("attempt_id",a.getAuthNote(ATTEMPT),"code",code));
-            if(reply.status()!=200){page(c,phone,"验证码未通过或已过期，请检查或重新获取。");return;}
+            if(reply.status()!=200){
+                String error=reply.json().path("code").asText();
+                String message=switch(error){
+                    case "rate_limited" -> "已达到验证码尝试次数限制，请稍后再试。";
+                    case "unavailable", "result_unknown" -> "暂时无法完成短信验证，请稍后重新获取验证码。";
+                    default -> "验证码未通过或已过期，请检查或重新获取。";
+                };
+                page(c,phone,message);return;
+            }
             String subject=UUID.fromString(reply.json().required("subject").asText()).toString();
             var users=c.getSession().users();var realm=c.getRealm();UserModel user=users.getUserById(realm,subject);
             if(user==null){user=users.addUser(realm,subject,"phone-"+subject,true,false);user.setEnabled(true);}
