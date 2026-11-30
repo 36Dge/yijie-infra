@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import plistlib
 import secrets
 import shutil
 import ssl
@@ -96,6 +97,15 @@ def volumes():
         raise LocalError("本地验证仅使用本机 Docker socket。")
     return set(output(["docker","volume","ls","--format","{{.Name}}"]).splitlines())
 
+def installation_id():
+    if not STATE.is_dir() or STATE.is_symlink() or STATE.stat().st_uid!=os.getuid() or STATE.stat().st_mode&0o077:
+        raise LocalError("账号环境目录无法安全使用。")
+    data=json.loads((STATE/"installation.json").read_text())
+    digest=hashlib.sha256((STATE/"ca.pem").read_bytes()).hexdigest()
+    if data["issuer"]!=ISSUER or data["client"]!="yijie-personal-desktop" or data["api"]!="https://localhost:19443" or digest!=data["ca_sha256"] or digest!=(STATE/"ca.sha256").read_text():
+        raise LocalError("已保存的身份服务或证书不匹配，请恢复原环境。")
+    return str(uuid.UUID(data["id"]))
+
 def prepare():
     os.umask(0o077)
     STATE.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -108,13 +118,7 @@ def prepare():
             with tempfile.TemporaryDirectory(dir=STATE.parent,prefix="prepare-") as temp:
                 stage=Path(temp)/"environment"; stage.mkdir(mode=0o700)
                 new_state(stage);stage.rename(STATE)
-        if not STATE.is_dir() or STATE.is_symlink() or STATE.stat().st_uid!=os.getuid() or STATE.stat().st_mode&0o077:
-            raise LocalError("账号环境目录无法安全使用。")
-        data=json.loads((STATE/"installation.json").read_text())
-        digest=hashlib.sha256((STATE/"ca.pem").read_bytes()).hexdigest()
-        if data["issuer"]!=ISSUER or data["client"]!="yijie-personal-desktop" or data["api"]!="https://localhost:19443" or digest!=data["ca_sha256"] or digest!=(STATE/"ca.sha256").read_text():
-            raise LocalError("已保存的身份服务或证书不匹配，请恢复原环境。")
-        ident=str(uuid.UUID(data["id"]))
+        ident=installation_id()
         for name in VOLUMES:
             if name not in existing:
                 if (STATE/"volumes-ready").exists():
@@ -209,6 +213,40 @@ def idp():
     compose("up","-d","--build","identity","edge")
     wait_url(ISSUER+"/.well-known/openid-configuration")
 
+def trust_browser():
+    if not STATE.exists():
+        prepare()
+    installation_id()
+    ca = STATE / "ca.pem"
+    leaf = STATE / "edge/server.pem"
+    quiet(["openssl", "verify", "-trusted", ca, "-purpose", "sslserver", "-verify_hostname", "localhost", leaf])
+    extensions = {"basicConstraints": "CA:FALSE", "subjectAltName": "DNS:localhost",
+                  "extendedKeyUsage": "TLS Web Server Authentication"}
+    for key, value in extensions.items():
+        lines = output(["openssl", "x509", "-in", leaf, "-noout", "-ext", key]).splitlines()
+        if len(lines) != 2 or lines[1].strip() != value or (key == "basicConstraints" and "critical" not in lines[0]):
+            raise LocalError("浏览器证书必须是专属 CA 签发、仅用于 localhost 的 TLS 终端证书。")
+
+    # macOS indexes user trust settings by the SHA-1 of the public certificate.
+    # Check first so repeating setup does not request another authorization.
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "trust.plist"
+        exported = subprocess.run(["security", "trust-settings-export", str(path)], env=env(), capture_output=True)
+        trusted = plistlib.loads(path.read_bytes()).get("trustList", {}) if exported.returncode == 0 else {}
+    keychain = Path.home() / "Library/Keychains/login.keychain-db"
+    # Chromium skips macOS rules with a policy string. Give it only the
+    # server leaf, limited to the SSL policy and signature use (not CA use).
+    for cert, result, args, constraints in (
+        (ca, "trustRoot", ["-s", "localhost"], {"kSecTrustSettingsPolicyString": "localhost"}),
+        (leaf, "trustAsRoot", ["-u", "1"], {"kSecTrustSettingsKeyUsage": 1, "kSecTrustSettingsResult": 2}),
+    ):
+        fingerprint = hashlib.sha1(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest().upper()
+        rules = trusted.get(fingerprint, {}).get("trustSettings", [])
+        expected = {"kSecTrustSettingsPolicyName": "sslServer", **constraints}
+        if any({k:v for k,v in rule.items() if k != "kSecTrustSettingsPolicy"} == expected for rule in rules):
+            continue
+        call(["security", "add-trusted-cert", "-r", result, "-p", "ssl", *args, "-k", keychain, cert])
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("action",choices=["prepare","build","up-db","up-idp","status","stop","probe","configure","trust"])
@@ -228,13 +266,14 @@ def main():
     if args.action=="status":
         if not STATE.exists():raise LocalError("尚未准备本地账号环境。")
         compose("ps");return
+    if args.action=="trust":
+        trust_browser()
+        print("FEAT-178 localhost 信任配置完成")
+        return
     prepare()
     if args.action=="up-db":
         build();db()
     if args.action=="up-idp":idp()
-    if args.action=="trust":
-        # This opt-in operator action is never called by prepare or Demo.
-        call(["security","add-trusted-cert","-r","trustRoot","-p","ssl","-s","localhost","-k",Path.home()/"Library/Keychains/login.keychain-db",STATE/"ca.pem"])
     print("FEAT-178 "+args.action+" 完成")
 
 if __name__=="__main__":
