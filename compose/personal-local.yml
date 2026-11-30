@@ -1,0 +1,72 @@
+name: yijie-feat178-accounts
+services:
+  account-db:
+    image: postgres:16.13-alpine@sha256:4e6e670bb069649261c9c18031f0aded7bb249a5b6664ddec29c013a89310d50
+    environment:
+      POSTGRES_USER: yijie_personal
+      POSTGRES_DB: yijie_personal_178
+      POSTGRES_PASSWORD_FILE: /run/secrets/account_password
+    secrets: [account_password]
+    volumes: [account_data:/var/lib/postgresql/data]
+    ports: ["127.0.0.1:19432:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "yijie_personal", "-d", "yijie_personal_178"]
+      interval: 2s
+      timeout: 3s
+      retries: 35
+    stop_grace_period: -1s
+  identity-db:
+    image: postgres:16.13-alpine@sha256:4e6e670bb069649261c9c18031f0aded7bb249a5b6664ddec29c013a89310d50
+    environment:
+      POSTGRES_USER: keycloak
+      POSTGRES_DB: keycloak
+      POSTGRES_PASSWORD_FILE: /run/secrets/identity_password
+    secrets: [identity_password]
+    volumes: [identity_data:/var/lib/postgresql/data]
+    networks: [identity_store]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "keycloak"]
+      interval: 2s
+      timeout: 3s
+      retries: 35
+    stop_grace_period: -1s
+  identity:
+    image: yijie-feat178-keycloak:local
+    build: ../local/personal-idp
+    depends_on:
+      identity-db: {condition: service_healthy}
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://identity-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_HOSTNAME: https://localhost:18443
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_CACHE: local
+      KC_HTTP_ACCESS_LOG_ENABLED: "false"
+    secrets: [identity_password]
+    entrypoint: ["/bin/sh", "-ec"]
+    command: ['export KC_DB_PASSWORD="$$(cat /run/secrets/identity_password)"; exec /opt/keycloak/bin/kc.sh start --optimized --import-realm']
+    volumes:
+      - ../config/feat-178/realm.json:/opt/keycloak/data/import/yijie-178-realm.json:ro
+      - ${YIJIE_PERSONAL_HOME:?}/idp:/run/personal-idp:ro
+    networks: [edge, identity_store]
+    stop_grace_period: -1s
+  edge:
+    image: caddy:2.11.4-alpine@sha256:5f5c8640aae01df9654968d946d8f1a56c497f1dd5c5cda4cf95ab7c14d58648
+    depends_on: [identity]
+    ports: ["127.0.0.1:18443:8443"]
+    volumes:
+      - ../config/feat-178/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${YIJIE_PERSONAL_HOME:?}/edge:/run/personal-edge:ro
+    networks: [edge]
+    stop_grace_period: -1s
+volumes:
+  account_data: {external: true, name: yijie-feat178-accounts-pg}
+  identity_data: {external: true, name: yijie-feat178-identity-pg}
+networks:
+  identity_store: {internal: true}
+  edge: {}
+secrets:
+  account_password: {file: "${YIJIE_PERSONAL_HOME:?}/account-password"}
+  identity_password: {file: "${YIJIE_PERSONAL_HOME:?}/identity-password"}

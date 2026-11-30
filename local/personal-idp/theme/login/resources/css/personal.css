@@ -1,0 +1,130 @@
+:root {
+  color-scheme:light dark;
+  font-family:"PingFang SC",Inter,sans-serif;
+  color:#252822;
+  background:#f6f7f3;
+}
+* {
+  box-sizing:border-box;
+}
+body {
+  margin:0;
+  min-height:100vh;
+  display:grid;
+  place-items:center;
+  padding:22px;
+}
+main {
+  width:min(100%,430px);
+  padding:36px;
+  border:1px solid #c4cbc0;
+  border-radius:18px;
+  background:#fff;
+}
+.brand {
+  margin:0;
+  color:#38663c;
+  font-weight:700;
+}
+h1 {
+  margin:25px 0 8px;
+  font-size:30px;
+}
+.sub,.notice {
+  color:#586154;
+  line-height:1.6;
+  font-size:14px;
+}
+.sub {
+  margin:0 0 24px;
+}
+label {
+  display:block;
+  font-size:14px;
+  margin:16px 0 7px;
+}
+input,button {
+  font:inherit;
+}
+input,.phone {
+  width:100%;
+  padding:11px;
+  border:1px solid #a8afa4;
+  border-radius:8px;
+  background:transparent;
+  color:inherit;
+}
+.phone {
+  display:flex;
+  gap:6px;
+  align-items:center;
+  padding:4px 7px 4px 12px;
+}
+.phone input {
+  border:0;
+  min-width:0;
+  flex:1;
+}
+.phone button,footer button {
+  border:0;
+  background:transparent;
+  color:#345b34;
+  cursor:pointer;
+  font-size:14px;
+}
+.notice {
+  min-height:22px;
+}
+.primary {
+  background:#355c37;
+  color:#fff;
+  border:0;
+  border-radius:8px;
+  width:100%;
+  padding:12px;
+  font-weight:600;
+  cursor:pointer;
+}
+button:disabled {
+  opacity:.55;
+  cursor:default;
+}
+footer {
+  display:flex;
+  justify-content:center;
+  gap:14px;
+  margin-top:22px;
+}
+dialog {
+  border:1px solid #a8afa4;
+  border-radius:12px;
+  padding:24px;
+  min-width:220px;
+}
+dialog::backdrop {
+  background:#0005;
+}
+:focus-visible {
+  outline:2px solid #568353;
+  outline-offset:2px;
+}
+@media(prefers-color-scheme:dark) {
+  :root {
+    background:#1f231f;
+    color:#f0f3ea;
+  }
+  main {
+    background:#292e28;
+    border-color:#535b50;
+  }
+  .sub,.notice {
+    color:#bec7b8;
+  }
+  .brand,.phone button,footer button {
+    color:#b8dab1;
+  }
+  .primary {
+    background:#b3d3a7;
+    color:#1b301d;
+  }
+}

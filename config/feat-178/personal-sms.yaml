@@ -1,0 +1,335 @@
+openapi: 3.1.0
+info:
+  title: Yijie private SMS authentication bridge
+  version: 0.1.0
+  description: FEAT-178 opt-in local integration. Personal information and credentials are never logged.
+servers:
+  - url: https://localhost:19444
+tags:
+  - name: Verification
+    description: Yijie private SMS authentication bridge
+security:
+  - idpIdentity: []
+paths:
+  /internal/v1/sms/challenges:
+    post:
+      tags:
+        - Verification
+      operationId: sendPhoneChallenge
+      summary: Request a verification SMS
+      description: The trusted IdP supplies its per-tab attempt, a distinct send intent and an outer expiry. The
+        bridge canonicalizes the number, enforces approved recipient, shared cooldown and durable budget
+        before dispatch. An ambiguous provider result is never automatically retried.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SmsIntent"
+      responses:
+        "200":
+          description: Challenge accepted; delivery is not guaranteed.
+          headers:
+            Cache-Control:
+              description: Personal data and authentication outcomes must not be cached.
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SmsChallenge"
+        "400":
+          description: Invalid request.
+          headers:
+            Cache-Control:
+              description: Personal data and authentication outcomes must not be cached.
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Authentication is required.
+          headers:
+            Cache-Control:
+              description: Personal data and authentication outcomes must not be cached.
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Access is denied.
+          headers:
+            Cache-Control:
+              description: Personal data and authentication outcomes must not be cached.
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The request conflicts with existing state.
+          headers:
+            Cache-Control:
+              description: Personal data and authentication outcomes must not be cached.
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: The attempt is rate limited.
+          headers:
+            Cache-Control:
+              description: Personal data and authentication outcomes must not be cached.
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Dependency unavailable; client may retry.
+          headers:
+            Cache-Control:
+              description: Personal data and authentication outcomes must not be cached.
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /internal/v1/sms/challenges/{challenge_id}/verify:
+    post:
+      tags:
+        - Verification
+      operationId: verifyPhoneChallenge
+      summary: Verify the current SMS challenge
+      description: Only an explicit provider PASS for the live generation may consume a challenge. Returns a stable,
+        opaque user reference through mTLS, never the phone number or the SMS code.
+      parameters:
+        - name: challenge_id
+          in: path
+          required: true
+          description: Challenge that belongs to the current authentication attempt.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SmsProof"
+      responses:
+        "200":
+          description: Challenge consumed.
+          headers:
+            Cache-Control:
+              description: Personal data and authentication outcomes must not be cached.
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerifiedPhone"
+        "400":
+          description: Invalid request.
+          headers:
+            Cache-Control:
+              description: Personal data and authentication outcomes must not be cached.
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Authentication is required.
+          headers:
+            Cache-Control:
+              description: Personal data and authentication outcomes must not be cached.
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Access is denied.
+          headers:
+            Cache-Control:
+              description: Personal data and authentication outcomes must not be cached.
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The resource is unavailable.
+          headers:
+            Cache-Control:
+              description: Personal data and authentication outcomes must not be cached.
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The request conflicts with existing state.
+          headers:
+            Cache-Control:
+              description: Personal data and authentication outcomes must not be cached.
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: The attempt is rate limited.
+          headers:
+            Cache-Control:
+              description: Personal data and authentication outcomes must not be cached.
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Dependency unavailable; client may retry.
+          headers:
+            Cache-Control:
+              description: Personal data and authentication outcomes must not be cached.
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  securitySchemes:
+    idpIdentity:
+      type: mutualTLS
+      description: Mutual TLS restricted to the FEAT-178 Keycloak identity.
+  schemas:
+    SmsIntent:
+      type: object
+      additionalProperties: false
+      required:
+        - attempt_id
+        - send_intent_id
+        - phone
+        - attempt_expires_at
+      properties:
+        attempt_id:
+          type: string
+          format: uuid
+        send_intent_id:
+          type: string
+          format: uuid
+        phone:
+          type: string
+          pattern: ^\+861[0-9]{10}$
+        attempt_expires_at:
+          type: string
+          format: date-time
+    SmsProof:
+      type: object
+      additionalProperties: false
+      required:
+        - attempt_id
+        - code
+      properties:
+        attempt_id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          pattern: ^[0-9]{6}$
+    SmsChallenge:
+      type: object
+      additionalProperties: false
+      required:
+        - challenge_id
+        - expires_at
+        - resend_at
+      properties:
+        challenge_id:
+          type: string
+          format: uuid
+        expires_at:
+          type: string
+          format: date-time
+        resend_at:
+          type: string
+          format: date-time
+    VerifiedPhone:
+      type: object
+      additionalProperties: false
+      required:
+        - subject
+      properties:
+        subject:
+          type: string
+          format: uuid
+    Error:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+      properties:
+        code:
+          type: string
+          enum:
+            - invalid_request
+            - unauthenticated
+            - access_denied
+            - not_found
+            - expired
+            - rate_limited
+            - result_unknown
+            - unavailable
+        retry_after_seconds:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 86400
