@@ -73,7 +73,13 @@ input,.phone {
   font-size:14px;
 }
 .notice {
-  min-height:22px;
+  margin:8px 0;
+  padding:8px 12px;
+  border-left:3px solid currentColor;
+  font-weight:600;
+}
+.notice:empty {
+  display:none;
 }
 .primary {
   background:#355c37;

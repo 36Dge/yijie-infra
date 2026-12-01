@@ -5,6 +5,9 @@ WORKDIR /compile
 COPY src/ src/
 COPY resources/ resources/
 RUN mkdir classes && javac --release 21 -cp 'jars/*' -d classes src/ai/yijie/identity/*.java && jar --create --file personal-sms.jar -C classes . -C resources .
+FROM compiler AS feedback-test
+COPY tests/ tests/
+RUN javac --release 21 -cp 'classes:jars/*' -d classes tests/SmsFeedbackTest.java && java -cp 'classes:jars/*' ai.yijie.identity.SmsFeedbackTest
 FROM keycloak
 COPY --from=compiler --chown=keycloak:keycloak /compile/personal-sms.jar /opt/keycloak/providers/personal-sms.jar
 COPY --chown=keycloak:keycloak theme/ /opt/keycloak/themes/yijie-personal/

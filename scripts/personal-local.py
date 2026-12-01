@@ -162,6 +162,30 @@ def build():
             pending.write_text(json.dumps({"source_build":expected,"installed":installed})+"\n")
             os.replace(pending,receipt)
 
+def build_account_candidate():
+    """Build immutable local candidates without replacing previously authorized executables."""
+    root = API / ".local/feat179/services"
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    binaries = []
+    with tempfile.TemporaryDirectory(dir=root) as scratch:
+        for name in ("personal-local", "personal-sms"):
+            built = Path(scratch) / name
+            call(["go", "build", "-trimpath", "-buildvcs=false", "-o", built, "./cmd/" + name], cwd=API)
+            with built.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            dest = root / digest / name
+            dest.parent.mkdir(mode=0o700, exist_ok=True)
+            try:
+                os.link(built, dest)
+            except FileExistsError:
+                if dest.resolve(strict=True) != dest or not dest.is_file():
+                    raise LocalError("账号候选制品路径异常。")
+                with dest.open("rb") as stream:
+                    if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                        raise LocalError("账号候选制品需要核对。")
+            binaries.append(dest)
+    return tuple(binaries)
+
 def check_database_identity(service, dbuser, database):
     """Bind both databases to this installation before any new identity is issued."""
     stamp=STATE/(service+"-bound")
@@ -190,10 +214,10 @@ def check_database_identity(service, dbuser, database):
         if stamp.read_text()!=installation:raise LocalError("本机安装标识不符。")
     else:plain(stamp,installation)
 
-def db():
+def db(binary=None):
     compose("up","-d","--wait","account-db")
     check_database_identity("account-db","yijie_personal","yijie_personal_178")
-    call([BUILD/"personal-local","migrate"],env=env())
+    call([binary or BUILD/"personal-local","migrate"],env=env())
 
 def wait_url(url):
     context=ssl.create_default_context(cafile=str(STATE/"ca.pem"))
