@@ -71,13 +71,14 @@ def active(state):
             require(current==item['identity'],'原服务进程身份变化；保留现场。')
             result.append(name)
     return result
-def certificates():
-    if (STATE/'ca.pem').exists():return
-    run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-keyout',str(STATE/'ca.key'),'-out',str(STATE/'ca.pem'),'-days','365','-subj','/CN=Yijie local web service CA'])
+def certificates(directory=None):
+    directory=directory or STATE
+    if (directory/'ca.pem').exists():return
+    run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-keyout',str(directory/'ca.key'),'-out',str(directory/'ca.pem'),'-days','365','-subj','/CN=Yijie local web service CA'])
     for role in ['api','web-executor']:
-        write(STATE/(role+'.ext'),'basicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth,clientAuth\nsubjectAltName=IP:127.0.0.1,DNS:localhost,URI:spiffe://yijie/services/'+role+'\n')
-        run(['openssl','req','-new','-newkey','rsa:2048','-nodes','-keyout',str(STATE/(role+'.key')),'-out',str(STATE/(role+'.csr')),'-subj','/CN='+role])
-        run(['openssl','x509','-req','-in',str(STATE/(role+'.csr')),'-CA',str(STATE/'ca.pem'),'-CAkey',str(STATE/'ca.key'),'-CAcreateserial','-out',str(STATE/(role+'.pem')),'-days','90','-extfile',str(STATE/(role+'.ext'))])
+        write(directory/(role+'.ext'),'basicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth,clientAuth\nsubjectAltName=IP:127.0.0.1,DNS:localhost,URI:spiffe://yijie/services/'+role+'\n')
+        run(['openssl','req','-new','-newkey','rsa:2048','-nodes','-keyout',str(directory/(role+'.key')),'-out',str(directory/(role+'.csr')),'-subj','/CN='+role])
+        run(['openssl','x509','-req','-in',str(directory/(role+'.csr')),'-CA',str(directory/'ca.pem'),'-CAkey',str(directory/'ca.key'),'-CAcreateserial','-out',str(directory/(role+'.pem')),'-days','90','-extfile',str(directory/(role+'.ext'))])
 def build():
     source=fingerprint();stamp=STATE/'build.json'
     if stamp.exists() and json.loads(stamp.read_text()).get('source')==source:return

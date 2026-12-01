@@ -71,6 +71,9 @@ def inventory():
     # The daily client and recorder use the original absolute Home spelling in the scope.
     host = DESKTOP / ".local/demo-fast/host-home"
     queue = host / "turn-credit-delivery.db"
+    if not queue.exists() and (ACCOUNT/"active-account-cutover.json").is_file():
+        run=str(uuid.UUID(json.loads((ACCOUNT/"active-account-cutover.json").read_bytes())["run"]))
+        queue=host.parent/".account-archive"/run/"host-home"/"turn-credit-delivery.db"
     if not queue.is_file() or queue.resolve(strict=True) != queue:
         raise InventoryError("原日常 Host 或费用队列无法确认。")
     scope = uuid.uuid5(uuid.NAMESPACE_OID, "yijie-local-demo/" + str(host))
@@ -161,12 +164,28 @@ def login_observation(run, recipient_proof):
 def preview_transfer(run, recipient_proof):
     source = inventory()["source"]
     target = login_observation(run, recipient_proof)["login"]
-    total = source["balance_hundredths"] + target["balance_hundredths"]
+    published = False
+    marker = ACCOUNT / "active-account-cutover.json"
+    if marker.is_file():
+        active = json.loads(marker.read_bytes())
+        folder = ACCOUNT / "migrations" / str(uuid.UUID(active["run"]))
+        binding = json.loads((folder / "binding.json").read_bytes())
+        if binding["login"] == str(run) and binding["decision"] == str(recipient_proof):
+            applied = snapshot(ACCOUNT / "api-dsn", "yijie_personal", 19432, "yijie_personal_178",
+                               """SELECT json_build_object('published', EXISTS(
+                                   SELECT 1 FROM personal_daily_cutovers c
+                                   JOIN personal_credit_imports i ON (i.source_scope,i.user_id,i.tenant_id)=(c.source_scope,c.user_id,c.tenant_id)
+                                   WHERE c.run=:'run'::uuid AND c.manifest=:'manifest' AND c.stage='published'
+                                     AND i.published_revision IS NOT NULL));""",
+                               dict(run=active["run"], manifest=active["manifest"]))
+            published = applied["published"]
+    total = target["balance_hundredths"] + (0 if published else source["balance_hundredths"])
     if not target["current_postings_match"] or abs(total) > MAX_SAFE_INTEGER:
         raise InventoryError("目标流水或合并后的金额需要核对。")
     if inventory()["source"] != source or login_observation(run, recipient_proof)["login"] != target:
         raise InventoryError("预演期间账本水位发生变化，请重新盘点。")
-    return {"preview_only": True, "source_revision": source["revision"], "target_revision": target["revision"],
+    return {"preview_only": not published, "already_published": published,
+            "source_revision": source["revision"], "target_revision": target["revision"],
             "source_balance_hundredths": source["balance_hundredths"], "target_balance_hundredths": target["balance_hundredths"],
             "projected_balance_hundredths": total}
 

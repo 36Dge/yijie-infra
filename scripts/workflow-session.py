@@ -131,6 +131,8 @@ def state_and_items():
 
 
 def ensure():
+    ctl.require(not (Path.home()/"Library/Application Support/ai.yijie.feat178/environment/active-account-cutover.json").exists(),
+                "原工作流执行身份已退役，请从账号入口打开。")
     state, items = state_and_items()
     old = json.loads(ctl.secure_read(SESSION, 4 * 1024 * 1024)) if SESSION.exists() else None
     if old:
