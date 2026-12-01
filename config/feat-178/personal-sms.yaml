@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Yijie private SMS authentication bridge
-  version: 0.2.0
+  version: 0.3.0
   description: Private bridge for the trusted SMS realm. Recipient enrollment policy is selected by the operator.
 servers:
   - url: https://localhost:19445
