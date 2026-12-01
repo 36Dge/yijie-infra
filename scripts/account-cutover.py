@@ -211,6 +211,12 @@ def main():
                               original_workflows=len(work["api"]["resources"]),active_user_projects=native["counts"]["user_project_active"],manifest=stamp["manifest"])))
         return
     require(a.owner_approved,"真实切换需要负责人针对本批的明确授权。")
+    if (folder/"published.json").is_file():
+        require(json.loads((folder/"owner-approval.json").read_bytes()) == stamp
+                and json.loads(ACTIVE.read_bytes()) == {"run":str(a.run),"manifest":stamp["manifest"]},
+                "现有批次与原授权不符。")
+        verify_publication(a.run,folder,stamp,preview)
+        return
     clean_source_services()
     online=maintenance_session(folder,stamp,offline=(folder/"owner-approval.json").exists())
     # The authenticated preview already owns the single-client lock. All other
@@ -234,6 +240,7 @@ def main():
         print("原来源已封存，等待受让人的原生回执。",flush=True)
         if online:
             subprocess.run([api,"publish-cutover",str(a.run)],env=infra.env(),cwd=WS/"yijie-api",check=True)
+            verify_publication(a.run,folder,stamp,preview)
             print("已公布本批积分与业务资料。")
 
 
