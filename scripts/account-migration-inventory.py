@@ -2,6 +2,7 @@
 
 import argparse
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -67,6 +68,13 @@ SELECT json_build_object(
 """
 
 
+def installation_id():
+    installation = uuid.UUID(json.loads((ACCOUNT / "installation.json").read_text())["id"])
+    if uuid.UUID((ACCOUNT / "account-db-bound").read_text().strip()) != installation:
+        raise InventoryError("本机账号库安装标识不符。")
+    return installation
+
+
 def inventory():
     # The daily client and recorder use the original absolute Home spelling in the scope.
     host = DESKTOP / ".local/demo-fast/host-home"
@@ -85,9 +93,7 @@ def inventory():
             and abs(source["balance_hundredths"]) <= MAX_SAFE_INTEGER
             and source["balance_hundredths"] == source["posting_sum_hundredths"]):
         raise InventoryError("原日常流水与余额或版本无法对账。")
-    installation = uuid.UUID(json.loads((ACCOUNT / "installation.json").read_text())["id"])
-    if uuid.UUID((ACCOUNT / "account-db-bound").read_text().strip()) != installation:
-        raise InventoryError("本机账号库安装标识不符。")
+    installation = installation_id()
     accounts = snapshot(ACCOUNT / "api-dsn", "yijie_personal", 19432, "yijie_personal_178",
                         ACCOUNT_SQL, {"installation": installation})
     if not accounts["installation_matches"]:
@@ -161,30 +167,94 @@ def login_observation(run, recipient_proof):
     return {"login": result}
 
 
-def preview_transfer(run, recipient_proof):
-    source = inventory()["source"]
-    target = login_observation(run, recipient_proof)["login"]
-    published = False
+def private_json(path, limit=8192):
+    info = path.lstat()
+    if (path.resolve(strict=True) != path or not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_nlink != 1
+            or not 0 < info.st_size <= limit):
+        raise InventoryError("受保护的复核记录无法确认。")
+    return json.loads(path.read_bytes())
+
+
+def recorded_approval(login, decision):
     marker = ACCOUNT / "active-account-cutover.json"
-    if marker.is_file():
-        active = json.loads(marker.read_bytes())
-        folder = ACCOUNT / "migrations" / str(uuid.UUID(active["run"]))
-        binding = json.loads((folder / "binding.json").read_bytes())
-        if binding["login"] == str(run) and binding["decision"] == str(recipient_proof):
-            applied = snapshot(ACCOUNT / "api-dsn", "yijie_personal", 19432, "yijie_personal_178",
-                               """SELECT json_build_object('published', EXISTS(
-                                   SELECT 1 FROM personal_daily_cutovers c
-                                   JOIN personal_credit_imports i ON (i.source_scope,i.user_id,i.tenant_id)=(c.source_scope,c.user_id,c.tenant_id)
-                                   WHERE c.run=:'run'::uuid AND c.manifest=:'manifest' AND c.stage='published'
-                                     AND i.published_revision IS NOT NULL));""",
-                               dict(run=active["run"], manifest=active["manifest"]))
-            published = applied["published"]
-    total = target["balance_hundredths"] + (0 if published else source["balance_hundredths"])
-    if not target["current_postings_match"] or abs(total) > MAX_SAFE_INTEGER:
-        raise InventoryError("目标流水或合并后的金额需要核对。")
-    if inventory()["source"] != source or login_observation(run, recipient_proof)["login"] != target:
+    if not marker.exists():
+        return None
+    active = private_json(marker)
+    folder = ACCOUNT / "migrations" / str(uuid.UUID(active["run"]))
+    binding_path = folder / "binding.json"
+    binding = private_json(binding_path)
+    if (binding["login"], binding["decision"]) != (str(login), str(decision)):
+        return None
+    consent = private_json(folder / "owner-approval.json")
+    if (active != {"run": binding["run"], "manifest": consent["manifest"]}
+            or any(consent[k] != binding[k] for k in ("run", "user", "tenant"))
+            or consent["files"]["binding.json"] != hashlib.sha256(binding_path.read_bytes()).hexdigest()):
+        raise InventoryError("原授权与迁移批次不符。")
+    return binding, consent
+
+
+def approved_wallet(binding, manifest):
+    # A grant to the verified, stable phone subject survives OTP cleanup. This
+    # path is used only after the operator's immutable manifest is established.
+    sql = """SELECT json_build_object(
+        'balance_hundredths',a.balance,'revision',a.revision,
+        'published',EXISTS(SELECT 1 FROM personal_daily_cutovers c
+            JOIN personal_credit_imports i USING(source_scope,source_key,user_id,tenant_id)
+            WHERE c.run=:'batch'::uuid AND c.manifest=:'manifest' AND c.source_key=decode(:'source','hex')
+              AND (c.user_id,c.tenant_id)=(w.user_id,w.tenant_id) AND i.target_scope=a.scope
+              AND i.source_revision=:'revision'::bigint AND i.source_net=:'net'::bigint
+              AND c.stage='published' AND i.published_revision IS NOT NULL),
+        'installation',EXISTS(SELECT 1 FROM yijie_local.installation WHERE id=:'installation'::uuid),
+        'journal',(SELECT count(*)=a.revision AND max(p.revision)=a.revision AND sum(p.delta)=a.balance
+            FROM demo_credit_postings p WHERE p.scope=a.scope),
+        'grant',(SELECT count(*)=1 FROM demo_credit_postings p WHERE p.scope=a.scope
+            AND p.posting_key='signup_award' AND p.revision=1 AND p.delta=3000))
+        FROM personal_workspaces w JOIN demo_credit_accounts a
+          ON (a.scope,a.owner_id,a.tenant_id)=(w.credit_scope,w.user_id,w.tenant_id)
+        JOIN user_identities i ON i.user_id=w.user_id AND i.issuer='https://localhost:18443/realms/yijie-178'
+        JOIN personal_phone_subjects subject ON subject.subject::text=i.subject
+        JOIN personal_sms_recipient_grant_history g ON g.phone_key=subject.phone_key AND g.id=:'decision'::uuid AND g.units>0
+        JOIN personal_sms_identity_binding ib ON ib.campaign=g.campaign
+        WHERE (w.user_id,w.tenant_id)=(:'owner'::uuid,:'tenant'::uuid);"""
+    wallet = snapshot(
+        ACCOUNT / "api-dsn", "yijie_personal", 19432, "yijie_personal_178", sql,
+        dict(owner=uuid.UUID(binding["user"]), tenant=uuid.UUID(binding["tenant"]),
+             decision=uuid.UUID(binding["decision"]), installation=installation_id(),
+             batch=uuid.UUID(binding["run"]), manifest=manifest, source=binding["source"],
+             revision=binding["preview"]["source_revision"], net=binding["preview"]["source_balance_hundredths"]),
+    )
+    if not (wallet["installation"] and wallet["journal"] and wallet["grant"]):
+        raise InventoryError("已授权的账号、安装或账本记录不符。")
+    return wallet
+
+
+def preview_transfer(run, recipient_proof, approved=None):
+    if approved is None:
+        approved = recorded_approval(run, recipient_proof)
+    if approved:
+        binding, consent = approved
+        target = approved_wallet(binding, consent["manifest"])
+        if target["published"]:
+            return {
+                "preview_only": False, "already_published": True,
+                "source_revision": binding["preview"]["source_revision"],
+                "source_balance_hundredths": binding["preview"]["source_balance_hundredths"],
+                "target_revision": target["revision"], "target_balance_hundredths": target["balance_hundredths"],
+                "projected_balance_hundredths": target["balance_hundredths"],
+            }
+    else:
+        target = login_observation(run, recipient_proof)["login"]
+        if not target["current_postings_match"]:
+            raise InventoryError("目标流水与账本不符。")
+    source = inventory()["source"]
+    total = source["balance_hundredths"] + target["balance_hundredths"]
+    if abs(total) > MAX_SAFE_INTEGER:
+        raise InventoryError("合并后的金额需要核对。")
+    read_again = approved_wallet(binding, consent["manifest"]) if approved else login_observation(run, recipient_proof)["login"]
+    if inventory()["source"] != source or read_again != target:
         raise InventoryError("预演期间账本水位发生变化，请重新盘点。")
-    return {"preview_only": not published, "already_published": published,
+    return {"preview_only": True, "already_published": False,
             "source_revision": source["revision"], "target_revision": target["revision"],
             "source_balance_hundredths": source["balance_hundredths"], "target_balance_hundredths": target["balance_hundredths"],
             "projected_balance_hundredths": total}
