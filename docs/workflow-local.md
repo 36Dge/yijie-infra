@@ -2,7 +2,9 @@
 
 范围：local + demo_fast 的普通合成文本工作流；部署影响 semantic，wire 仍以兄弟 Contracts 的 workflow-local source 为准。本栈不进入 Chat 默认依赖，不启动 Desktop、模型、平台或付费调用。
 
-## 顺序
+这套固定身份的服务记录属于原 Demo。当前桌面账号版使用独立的个人工作流实例，由账号启动器管理。[日常工作流服务入口](workflow-desktop-session.md)
+
+## 原 Demo 服务的启动顺序
 
 在工作区中保持 `yijie-infra`、`yijie-api`、`yijie-coze`、`yijie-contracts` 为兄弟仓，正常打开本机原厂 Docker Desktop。当前验证平台 macOS arm64；固定镜像清单见 `config/workflow-local/images.lock.json`，须先通过原厂 Docker CLI 正常拉取该清单中的精确引用。本机已拉取的镜像才可构建/激活；up 不下载镜像。
 

@@ -5,6 +5,9 @@ import org.keycloak.util.JsonSerialization;
 
 public final class SmsFeedbackTest {
     public static void main(String[] args) {
+        if (!"用户(138****0001)".equals(SmsAuthenticator.verifiedNickname("+8613800000001")) ||
+                !"用户(159****8765)".equals(SmsAuthenticator.verifiedNickname("+8615900008765")))
+            throw new AssertionError("verified account nickname format");
         var hints = Map.of(
                 "daily_limit", "当日发送上限", "frequency_limit", "过于频繁",
                 "recipient", "核对号码", "verification_failed", "最新短信",

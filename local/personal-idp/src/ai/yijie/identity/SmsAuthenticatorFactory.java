@@ -1,12 +1,15 @@
 package ai.yijie.identity;
 
 import java.util.List;
+import java.util.Map;
 import org.keycloak.Config;
 import org.keycloak.authentication.Authenticator;
 import org.keycloak.authentication.AuthenticatorFactory;
 import org.keycloak.models.AuthenticationExecutionModel.Requirement;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
+import org.keycloak.models.ClientModel;
+import org.keycloak.models.ProtocolMapperModel;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.models.utils.PostMigrationEvent;
 import org.keycloak.provider.ProviderConfigProperty;
@@ -33,6 +36,8 @@ public final class SmsAuthenticatorFactory implements AuthenticatorFactory {
                 if (realm == null || realm.getBrowserFlow() == null ||
                         !"personal-sms-browser".equals(realm.getBrowserFlow().getAlias())) return;
                 session.getContext().setRealm(realm);
+                var desktop = session.clients().getClientByClientId(realm, "yijie-personal-desktop");
+                if (desktop != null) ensureNicknameMapper(desktop);
                 var profiles = session.getProvider(UserProfileProvider.class);
                 var config = profiles.getConfiguration().clone();
                 boolean changed = false;
@@ -47,5 +52,20 @@ public final class SmsAuthenticatorFactory implements AuthenticatorFactory {
             });
         });
     }
+    private static void ensureNicknameMapper(ClientModel desktop) {
+        final String name = "verified SMS desktop nickname";
+        if (desktop.getProtocolMapperByName("openid-connect", name) != null) return;
+        var mapper = new ProtocolMapperModel();
+        mapper.setName(name);
+        mapper.setProtocol("openid-connect");
+        mapper.setProtocolMapper("oidc-usersessionmodel-note-mapper");
+        mapper.setConfig(Map.of(
+                "user.session.note", SmsAuthenticator.NICKNAME_NOTE,
+                "claim.name", "nickname", "jsonType.label", "String",
+                "id.token.claim", "true", "access.token.claim", "false",
+                "userinfo.token.claim", "false", "introspection.token.claim", "false"));
+        desktop.addProtocolMapper(mapper);
+    }
+
     public void close() {}
 }

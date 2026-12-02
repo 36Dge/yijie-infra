@@ -1,13 +1,43 @@
 <#ftl output_format="HTML" auto_esc=true>
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>登录易界</title><link rel="stylesheet" href="${url.resourcesPath}/css/personal.css"><script defer src="${url.resourcesPath}/js/personal.js"></script></head>
-<body><main><p class="brand">易界</p><h1>登录易界</h1><p class="sub">首次登录后将开通个人工作空间，获赠 30 积分。</p>
-<form action="${url.loginAction}" method="post" data-lifetime="${lifetimeSeconds?c}">
-<label for="phone">手机号</label><div class="phone"><span>+86</span><input id="phone" name="phone" type="tel" autocomplete="tel-national" inputmode="tel" maxlength="25" required value="${phone!''}"><button id="send" name="action" value="send" type="submit" formnovalidate aria-describedby="sms-status">获取验证码</button></div>
-<p id="sms-status" class="notice" role="status" aria-live="polite" tabindex="-1">${notice!''}</p>
-<p id="form-status" class="notice" role="status" aria-live="polite"></p>
-<label for="code">短信验证码</label><input id="code" name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="输入 6 位验证码" required>
-<button class="primary" id="login" type="submit" name="action" value="login" data-issued="${issued?c}">登录</button></form>
-<footer><button type="button" data-policy="用户协议">用户协议</button><button type="button" data-policy="隐私政策">隐私政策</button></footer>
-<dialog id="policy"><h2></h2><p>内容待上线</p><form method="dialog"><button class="primary">关闭</button></form></dialog></main></body></html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>手机验证码登录 · 易界</title>
+  <link rel="stylesheet" href="${url.resourcesPath}/css/personal.css?v=d251a80fb9">
+  <script defer src="${url.resourcesPath}/js/personal.js?v=b1ffa6d19d"></script>
+</head>
+<body>
+  <main class="login-card" aria-labelledby="login-title">
+    <header class="heading">
+      <h1 id="login-title">手机验证码登录</h1>
+      <p>首次登录将开通个人工作空间，获赠 <strong>30 积分</strong>。</p>
+    </header>
+    <form id="sms-form" action="${url.loginAction}" method="post" data-lifetime="${lifetimeSeconds?c}">
+      <div class="field">
+        <span class="prefix" aria-hidden="true">+86</span>
+        <label class="sr-only" for="phone">中国大陆手机号（+86）</label>
+        <input id="phone" name="phone" type="tel" autocomplete="tel-national" inputmode="tel" maxlength="25"
+               required placeholder="请输入手机号" value="${phone!''}" aria-describedby="sms-status">
+      </div>
+      <div class="field">
+        <label class="sr-only" for="code">六位短信验证码</label>
+        <input id="code" name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}"
+               maxlength="6" required placeholder="请输入验证码" aria-describedby="sms-status">
+        <button id="send" name="action" value="send" type="submit" formnovalidate aria-describedby="sms-status">获取验证码</button>
+      </div>
+      <p id="sms-status" class="notice" role="status" tabindex="-1">${notice!''}</p>
+      <p id="form-status" class="notice" role="status"></p>
+      <button class="primary" id="login" type="submit" name="action" value="login" data-issued="${issued?c}">登录</button>
+      <div class="agreement">
+        <input id="agreement" name="agreement" type="checkbox" value="yes" aria-labelledby="agreement-text" required <#if agreed!false>checked</#if>>
+        <div id="agreement-text">
+          <label for="agreement">我已阅读并同意</label>
+          <span class="policy-name">用户服务协议</span> 和 <span class="policy-name">隐私政策</span>
+        </div>
+      </div>
+    </form>
+  </main>
+</body>
+</html>

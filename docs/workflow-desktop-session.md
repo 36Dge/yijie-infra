@@ -1,12 +1,18 @@
-# 固定开发客户端的日常服务生命周期 v1
+# 本机工作流服务生命周期
+
+日常账号版由 Desktop 的 `scripts/login-local.py` 调用 `scripts/account-workflows.py` 使用个人工作流服务，Compose 项目为 `yijie-feat179-workflows`。从易界菜单正常退出后，图标启动器会清理专属服务。[账号客户端](../../yijie-desktop/docs/development-client.md)
+
+## 原 Demo 工作流服务记录
+
+以下是 2026 年 10 月至账号切换前 `workflow-session.py` 对原工作流实例的管理约定。原实例和凭据已退出日常使用。
 
 2026-10-31 用户要求：重启电脑后点击易界，自动启动原有服务，不把每次重启都作为需要全量备份的异常恢复。
 
 `contract-impact = semantic`。权威源为 `scripts/workflow-session.py`；消费者为 Desktop 的固定开发入口。用户本次指令授权本地部署流程变化。公共 HTTP/IPC、数据库 schema、镜像、端口、权限、业务审批及旧恢复入口均不变；中央 Contracts PR/pin 为 N/A。原 `workflow-local.py` 的已审核字节和旧打包入口保持不变。
 
-## 正常使用
+### 原实例正常启停
 
-固定入口调用 `python3 -B scripts/workflow-session.py ensure`。已有服务通过原带凭据 readiness 后复用，并记录原容器、镜像、配置摘要、挂载、编辑器和核验代码摘要。该小型记录不包含凭据或业务数据，不是备份。
+当时的启动器调用 `python3 -B scripts/workflow-session.py ensure`。已有服务通过原带凭据 readiness 后复用，并记录原容器、镜像、配置摘要、挂载、编辑器和核验代码摘要。该小型记录不包含凭据或业务数据，不是备份。
 
 原容器已停止时，须与上次就绪记录完全匹配。仅允许普通容器的退出码 0 或 Docker VM 关闭时可能出现的 255；255 保留为原始退出事实，不改写成正常退出。OOM、其他错误、未完成生命周期、异常一次性容器、来源/配置改变均阻断。然后顺序启动原依赖，调用 API/Coze 所属仓的只读存储检查，确认无未完成操作，再启动原应用，核对带凭据 readiness 及启动前后工作流/操作事实（仅允许既有规则规定的正常 principal 审计）。不重放任务，不重建容器，不轮换凭据，不执行 migration，不复制数据。
 

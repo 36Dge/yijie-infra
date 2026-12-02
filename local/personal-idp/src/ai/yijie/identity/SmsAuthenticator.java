@@ -14,6 +14,13 @@ import org.keycloak.models.*;
 import org.keycloak.sessions.AuthenticationSessionModel;
 
 public final class SmsAuthenticator implements Authenticator {
+    static final String NICKNAME_NOTE = "YIJIE_SMS_NICKNAME";
+
+    static String verifiedNickname(String phone) {
+        // The SMS flow verifies a canonical +86 number before issuing this name.
+        return "用户(" + phone.substring(3, 6) + "****" + phone.substring(phone.length() - 4) + ")";
+    }
+
     static String feedback(SmsBridge.Reply reply, boolean verifying) {
         return switch (reply.json().path("reason").asText()) {
             case "daily_limit" -> "该手机号已达到短信服务商当日发送上限，请明天再试。";
@@ -40,7 +47,7 @@ public final class SmsAuthenticator implements Authenticator {
         return "yijie-178".equals(c.getRealm().getName()) &&
                 "yijie-personal-desktop".equals(c.getAuthenticationSession().getClient().getClientId());
     }
-    private static void page(AuthenticationFlowContext c,String phone,String notice) {
+    private static void page(AuthenticationFlowContext c,String phone,String notice,boolean agreed) {
         var session=c.getAuthenticationSession();
         long now=Instant.now().getEpochSecond();
         String limit=session.getAuthNote(LIMIT);
@@ -53,6 +60,7 @@ public final class SmsAuthenticator implements Authenticator {
         c.challenge(c.form().setAttribute("phone",phone.startsWith("+86")?phone.substring(3):phone).setAttribute("notice",notice)
                 .setAttribute("lifetimeSeconds",lifetime)
                 .setAttribute("issued",issued)
+                .setAttribute("agreed",agreed)
                 .createForm("personal-sms.ftl"));
     }
     public void authenticate(AuthenticationFlowContext c) {
@@ -65,7 +73,7 @@ public final class SmsAuthenticator implements Authenticator {
             byte[] key=new byte[32];new SecureRandom().nextBytes(key);
             a.setAuthNote(KEY,HexFormat.of().formatHex(key));
         }
-        page(c,"","");
+        page(c,"","",false);
     }
     private static String digest(AuthenticationSessionModel a,String phone) throws Exception {
         var mac=Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec(HexFormat.of().parseHex(a.getAuthNote(KEY)),"HmacSHA256"));
@@ -75,12 +83,14 @@ public final class SmsAuthenticator implements Authenticator {
         if(!permitted(c)){c.failure(AuthenticationFlowError.CLIENT_DISABLED);return;}
         var a=c.getAuthenticationSession();
         var form=c.getHttpRequest().getDecodedFormParameters();
+        String action=form.getFirst("action");
+        if ("cancel".equals(action)) { c.cancelLogin(); return; }
+        boolean agreed="yes".equals(form.getFirst("agreement"));
         String input=form.getFirst("phone");String phone=input==null?"":input.replace(" ","").replace("-","");
         if(!phone.startsWith("+"))phone="+86"+phone;
-        if(!phone.matches("\\+861[0-9]{10}")){page(c,"","请输入有效的 +86 手机号。");return;}
+        if(!phone.matches("\\+861[0-9]{10}")){page(c,"","请输入有效的 +86 手机号。",agreed);return;}
         long now=Instant.now().getEpochSecond();
-        if(a.getAuthNote(ATTEMPT)==null || Long.parseLong(a.getAuthNote(LIMIT))<=now){page(c,"","本次登录已过期，请回到易界重新打开登录页。");return;}
-        String action=form.getFirst("action");
+        if(a.getAuthNote(ATTEMPT)==null || Long.parseLong(a.getAuthNote(LIMIT))<=now){page(c,"","本次登录已过期，请回到易界重新发起登录。",agreed);return;}
         try {
             String binding=digest(a,phone);
             if("send".equals(action)){
@@ -90,30 +100,32 @@ public final class SmsAuthenticator implements Authenticator {
                     "attempt_expires_at",Instant.ofEpochSecond(Long.parseLong(a.getAuthNote(LIMIT))).toString()));
                 if(reply.status()!=200){
                     a.removeAuthNote(INTENT);
-                    page(c,phone,feedback(reply,false));return;
+                    page(c,phone,feedback(reply,false),agreed);return;
                 }
                 a.setAuthNote(CHALLENGE,UUID.fromString(reply.json().required("challenge_id").asText()).toString());
                 a.setAuthNote(DIGEST,binding);a.removeAuthNote(INTENT);
-                page(c,phone,"短信服务商已受理发送请求，请查看手机短信。");return;
+                page(c,phone,"短信服务商已受理发送请求，请查看手机短信。",agreed);return;
             }
             String code=form.getFirst("code");String id=a.getAuthNote(CHALLENGE);
             if(!"login".equals(action)||code==null||!code.matches("[0-9]{6}")||id==null||!binding.equals(a.getAuthNote(DIGEST))){
-                page(c,phone,"请先为当前号码获取验证码，再输入六位数字。");return;
+                page(c,phone,"请先为当前号码获取验证码，再输入六位数字。",agreed);return;
             }
+            if (!agreed) { page(c,phone,"请先阅读并勾选用户服务协议和隐私政策。",false); return; }
             var reply=SmsBridge.post("/"+UUID.fromString(id)+"/verify",Map.of("attempt_id",a.getAuthNote(ATTEMPT),"code",code));
             if(reply.status()!=200){
-                page(c,phone,feedback(reply,true));return;
+                page(c,phone,feedback(reply,true),agreed);return;
             }
             String subject=UUID.fromString(reply.json().required("subject").asText()).toString();
             var users=c.getSession().users();var realm=c.getRealm();UserModel user=users.getUserById(realm,subject);
             if(user==null){user=users.addUser(realm,subject,"phone-"+subject,true,false);user.setEnabled(true);}
             if(!user.isEnabled()){c.failure(AuthenticationFlowError.USER_DISABLED);return;}
             a.setUserSessionNote("YIJIE_SMS_ACR","urn:yijie:assurance:sms");
+            a.setUserSessionNote(NICKNAME_NOTE, verifiedNickname(phone));
             a.removeAuthNote(CHALLENGE);a.removeAuthNote(DIGEST);a.removeAuthNote(KEY);
             c.setUser(user);c.success();
         } catch(Exception e) {
             a.removeAuthNote(INTENT);
-            page(c,phone,"本次服务结果未确认，请稍后重新获取验证码。");
+            page(c,phone,"本次服务结果未确认，请稍后重新获取验证码。",agreed);
         }
     }
     public boolean requiresUser(){return false;}

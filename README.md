@@ -14,6 +14,8 @@ FEAT-125 另有显式 `feat-125-local` profile，包含 digest-pinned Keycloak�
 
 ## 本地开发
 
+桌面日常使用签名账号客户端。该客户端管理其专属账号、身份和工作流服务。下方命令用于通用开发依赖或单独的认证实验。[日常入口](../yijie-desktop/docs/development-client.md)
+
 ```bash
 make dev-up
 make dev-status

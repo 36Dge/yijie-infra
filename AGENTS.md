@@ -1,10 +1,6 @@
 # AGENTS.md
 
-2026-10-31 用户追加批准的日常开发入口：Desktop 的“易界.app”可调用
-`scripts/workflow-session.py ensure/stop` 自动启动和正常停止原工作流服务。
-此私有部署接口复用 controller 锁、原容器身份和服务仓只读存储核验，不创建数据副本、
-不重放任务、不迁移、不重建容器。原始退出码保持；真实异常保留并报告。
-边界见 `docs/workflow-desktop-session.md`，旧显式事故恢复流程及保护副本规则保持不变。
+日常「易界.app」由账号启动器管理本机专属服务。`scripts/personal-local.py` 管理账号与身份服务，`scripts/account-workflows.py` 管理账号工作流实例。旧 Demo 的 `workflow-session.py` 属于封存前的服务流程；其容器身份、只读存储检查及显式恢复约束记录在 `docs/workflow-desktop-session.md`。退出使用正常清理流程。
 
 ## 适用范围
 
