@@ -198,7 +198,7 @@ def stop():
     desktop = str(ROOT.parent / "yijie-desktop") + "/"
     rows = subprocess.check_output(["ps", "-axo", "comm="], text=True).splitlines()
     ctl.require(not any(Path(row).name in {"yijie-desktop", "yijie-agent-host"} and desktop in row for row in rows),
-                "请先正常退出易界客户端，服务将在客户端清理完成后停止。")
+                "请先正常退出易界 AI 客户端，服务将在客户端清理完成后停止。")
     ctl.stop()
     state, items = state_and_items()
     ctl.require(state["phase"] == "stopped", "服务还在正常退出，请等待；不会强制结束。")

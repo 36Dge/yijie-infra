@@ -158,7 +158,7 @@ def maintenance_session(folder,stamp,offline=False,recovering=False):
     pid=clients[0]
     require(recovering or pid==proof["pid"],"等待确认的账号客户端已退出。")
     exe=Path(rows[pid][1]);bundle=exe.parents[2]
-    require(exe.resolve()==exe and bundle.name=="易界账号验证.app" and bundle.parent.parent==WS/"yijie-desktop/.local/feat179/signed"
+    require(exe.resolve()==exe and exe==bundle/"Contents/MacOS/yijie-desktop" and bundle.name=="易界 AI.app" and bundle.parent.parent==WS/"yijie-desktop/.local/feat179/signed"
             and re.fullmatch(r"[a-f0-9]{64}",bundle.parent.name),"当前窗口不是签名账号制品。")
     subprocess.run(["codesign","--verify","--strict","-R",'=identifier "ai.yijie.feat178.desktop" and anchor apple generic',str(bundle)],check=True)
     for child in managed:

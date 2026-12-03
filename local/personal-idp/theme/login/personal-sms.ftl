@@ -4,9 +4,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>手机验证码登录 · 易界</title>
-  <link rel="stylesheet" href="${url.resourcesPath}/css/personal.css?v=d251a80fb9">
-  <script defer src="${url.resourcesPath}/js/personal.js?v=b1ffa6d19d"></script>
+  <title>手机验证码登录 · 易界 AI</title>
+  <link rel="stylesheet" href="${url.resourcesPath}/css/personal.css?v=cd06ae31fe">
+  <script defer src="${url.resourcesPath}/js/personal.js?v=ab8ef58fc9"></script>
 </head>
 <body>
   <main class="login-card" aria-labelledby="login-title">
@@ -25,7 +25,8 @@
         <label class="sr-only" for="code">六位短信验证码</label>
         <input id="code" name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}"
                maxlength="6" required placeholder="请输入验证码" aria-describedby="sms-status">
-        <button id="send" name="action" value="send" type="submit" formnovalidate aria-describedby="sms-status">获取验证码</button>
+        <button id="send" name="action" value="send" type="submit" formnovalidate aria-describedby="sms-status"
+                data-resend-remaining="${resendRemaining?c}"<#if resendRemaining gt 0> disabled</#if>><#if resendRemaining gt 0>重新获取（${resendRemaining?c}s）<#elseif issued>重新获取<#else>获取验证码</#if></button>
       </div>
       <p id="sms-status" class="notice" role="status" tabindex="-1">${notice!''}</p>
       <p id="form-status" class="notice" role="status"></p>

@@ -82,7 +82,7 @@ def certificates(directory=None):
 def build():
     source=fingerprint();stamp=STATE/'build.json'
     if stamp.exists() and json.loads(stamp.read_text()).get('source')==source:return
-    require(not active(owned()),'请先通过易界正常退出服务，再更新本机服务源码。')
+    require(not active(owned()),'请先通过易界 AI 正常退出服务，再更新本机服务源码。')
     (STATE/'bin').mkdir(mode=0o700,exist_ok=True)
     for repo,target in [(API,'web-local-server'),(API,'migrate'),(CONNECTORS,'web-executor')]:
         run(['go','build','-o',str(STATE/'bin'/target),'./cmd/'+target],repo)
@@ -112,7 +112,7 @@ def ensure():
     build();state=owned();running=active(state)
     worker=json.loads((CONNECTORS/'bin/market-worker/current.json').read_text())['sha256']
     if len(running)==2 and ready():
-        require(state['web-executor'].get('worker_sha256')==worker,'运行中的网页执行器使用旧版 worker，请通过易界正常退出后启动。')
+        require(state['web-executor'].get('worker_sha256')==worker,'运行中的网页执行器使用旧版 worker，请通过易界 AI 正常退出后启动。')
         print('BUILTIN_WEB_READY');return
     require(not running,'本机网页服务尚未正常结束；不会覆盖或重放。')
     api,executor=configuration()
@@ -142,7 +142,7 @@ def stop():
         require(identity(item['pid']) is None,'STOP_PENDING：仍在正常退出；保留进程，不强杀。')
     write(RECORD,'{}');print('BUILTIN_WEB_STOPPED')
 def prepare():
-    require(not active(owned()),'请先正常退出易界和本机网页服务。')
+    require(not active(owned()),'请先正常退出易界 AI 和本机网页服务。')
     postgres();build();certificates()
     if not (STATE/'native.json').exists():write(STATE/'native.json',json.dumps({'schema_version':1,'run_epoch':str(uuid.uuid4()),'token':secrets.token_hex(32)}))
     # Approved local dependency credentials, never copied into public config.

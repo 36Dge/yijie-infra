@@ -42,7 +42,13 @@ public final class SmsAuthenticator implements Authenticator {
     }
 
     private static final String ATTEMPT="yj178-attempt", LIMIT="yj178-limit", CHALLENGE="yj178-challenge",
-            INTENT="yj178-intent", DIGEST="yj178-phone-digest", KEY="yj178-form-key";
+            INTENT="yj178-intent", DIGEST="yj178-phone-digest", KEY="yj178-form-key", RESEND_AT="yj178-resend-at";
+    private static final int RESEND_SECONDS = 60;
+
+    private static long resendRemaining(AuthenticationSessionModel session, long now) {
+        String deadline = session.getAuthNote(RESEND_AT);
+        return deadline == null ? 0 : Math.max(0, Long.parseLong(deadline) - now);
+    }
     private static boolean permitted(AuthenticationFlowContext c) {
         return "yijie-178".equals(c.getRealm().getName()) &&
                 "yijie-personal-desktop".equals(c.getAuthenticationSession().getClient().getClientId());
@@ -59,6 +65,7 @@ public final class SmsAuthenticator implements Authenticator {
         }
         c.challenge(c.form().setAttribute("phone",phone.startsWith("+86")?phone.substring(3):phone).setAttribute("notice",notice)
                 .setAttribute("lifetimeSeconds",lifetime)
+                .setAttribute("resendRemaining", issued ? resendRemaining(session, now) : 0)
                 .setAttribute("issued",issued)
                 .setAttribute("agreed",agreed)
                 .createForm("personal-sms.ftl"));
@@ -90,10 +97,13 @@ public final class SmsAuthenticator implements Authenticator {
         if(!phone.startsWith("+"))phone="+86"+phone;
         if(!phone.matches("\\+861[0-9]{10}")){page(c,"","请输入有效的 +86 手机号。",agreed);return;}
         long now=Instant.now().getEpochSecond();
-        if(a.getAuthNote(ATTEMPT)==null || Long.parseLong(a.getAuthNote(LIMIT))<=now){page(c,"","本次登录已过期，请回到易界重新发起登录。",agreed);return;}
+        if(a.getAuthNote(ATTEMPT)==null || Long.parseLong(a.getAuthNote(LIMIT))<=now){page(c,"","本次登录已过期，请回到易界 AI 重新发起登录。",agreed);return;}
         try {
             String binding=digest(a,phone);
             if("send".equals(action)){
+                if (binding.equals(a.getAuthNote(DIGEST)) && resendRemaining(a, now) > 0) {
+                    page(c,phone,"验证码已发送，请查看手机短信。",agreed);return;
+                }
                 String intent=a.getAuthNote(INTENT);
                 if(intent==null){intent=UUID.randomUUID().toString();a.setAuthNote(INTENT,intent);}
                 var reply=SmsBridge.post("",Map.of("attempt_id",a.getAuthNote(ATTEMPT),"send_intent_id",intent,"phone",phone,
@@ -103,6 +113,7 @@ public final class SmsAuthenticator implements Authenticator {
                     page(c,phone,feedback(reply,false),agreed);return;
                 }
                 a.setAuthNote(CHALLENGE,UUID.fromString(reply.json().required("challenge_id").asText()).toString());
+                a.setAuthNote(RESEND_AT, Long.toString(Instant.now().getEpochSecond() + RESEND_SECONDS));
                 a.setAuthNote(DIGEST,binding);a.removeAuthNote(INTENT);
                 page(c,phone,"短信服务商已受理发送请求，请查看手机短信。",agreed);return;
             }
@@ -121,7 +132,7 @@ public final class SmsAuthenticator implements Authenticator {
             if(!user.isEnabled()){c.failure(AuthenticationFlowError.USER_DISABLED);return;}
             a.setUserSessionNote("YIJIE_SMS_ACR","urn:yijie:assurance:sms");
             a.setUserSessionNote(NICKNAME_NOTE, verifiedNickname(phone));
-            a.removeAuthNote(CHALLENGE);a.removeAuthNote(DIGEST);a.removeAuthNote(KEY);
+            a.removeAuthNote(CHALLENGE);a.removeAuthNote(DIGEST);a.removeAuthNote(KEY);a.removeAuthNote(RESEND_AT);
             c.setUser(user);c.success();
         } catch(Exception e) {
             a.removeAuthNote(INTENT);

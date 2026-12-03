@@ -108,8 +108,7 @@ h1 { margin: 0; font-size: 16px; font-weight: 600; line-height: 24px; }
   background: var(--field);
 }
 .field + .field { margin-top: 18px; }
-.field:hover { background: var(--field-hover); }
-.field:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.field:hover, .field:focus-within { background: var(--field-hover); }
 .field input {
   flex: 1;
   width: 100%;
@@ -139,6 +138,7 @@ h1 { margin: 0; font-size: 16px; font-weight: 600; line-height: 24px; }
   color: var(--ink);
   font-size: 14px;
   font-weight: 550;
+  font-variant-numeric: tabular-nums;
 }
 #send::before {
   content: "";
@@ -153,8 +153,6 @@ h1 { margin: 0; font-size: 16px; font-weight: 600; line-height: 24px; }
 
 .notice {
   margin: 13px 0 0;
-  padding-inline-start: 10px;
-  border-inline-start: 2px solid var(--line);
   color: var(--muted);
   font-size: 13px;
   line-height: 1.6;
@@ -196,7 +194,15 @@ h1 { margin: 0; font-size: 16px; font-weight: 600; line-height: 24px; }
   accent-color: var(--accent);
 }
 .agreement label, .agreement input { cursor: pointer; }
-.policy-name { color: var(--ink); }
+.policy-name {
+  color: var(--ink);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  .policy-name:hover { text-decoration: underline; cursor: pointer; }
+}
 
 button:focus-visible, input[type="checkbox"]:focus-visible, .notice:focus-visible {
   outline: 2px solid var(--focus);
