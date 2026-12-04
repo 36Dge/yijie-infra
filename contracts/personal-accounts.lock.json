@@ -1,9 +1,9 @@
 {
-  "version": "0.3.0",
+  "version": "0.5.0",
   "repository": "yijie-contracts",
-  "commit": "79f8651c71da6edddadc5428e840198c37b4c415",
+  "commit": "609d068e27278d20a2d51f558d075bbbe7883a40",
   "files": {
-    "openapi/internal/personal-sms.yaml": "f77e5472a16487dc93486659d14f7c54a548d5235509b1454611794e52d45d9c",
-    "config/feat-178/personal-sms.yaml": "f77e5472a16487dc93486659d14f7c54a548d5235509b1454611794e52d45d9c"
+    "openapi/internal/personal-sms.yaml": "da48a315de571e8c2ec6b551c0bcdb200bed803481ffd650ccefe59791398fd1",
+    "config/feat-178/personal-sms.yaml": "da48a315de571e8c2ec6b551c0bcdb200bed803481ffd650ccefe59791398fd1"
   }
 }
