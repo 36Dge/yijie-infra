@@ -1,6 +1,6 @@
 # AGENTS.md
 
-日常「易界 AI.app」由账号启动器管理本机专属服务。`scripts/personal-local.py` 管理账号与身份服务，`scripts/account-workflows.py` 管理账号工作流实例。旧 Demo 的 `workflow-session.py` 属于封存前的服务流程；其容器身份、只读存储检查及显式恢复约束记录在 `docs/workflow-desktop-session.md`。退出使用正常清理流程。
+日常「易界 AI.app」由账号启动器管理本机专属服务。`scripts/personal-local.py` 管理账号与身份服务，公测工作流仅加载静态编辑器。原 `scripts/account-workflows.py` 仅供显式维护既有工作流实例。旧 Demo 的 `workflow-session.py` 属于封存前的服务流程；其容器身份、只读存储检查及显式恢复约束记录在 `docs/workflow-desktop-session.md`。退出使用正常清理流程。
 
 ## 适用范围
 
